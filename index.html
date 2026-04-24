@@ -857,6 +857,154 @@ body {
   </div>
 </div>
 
+<!-- SCALING TO MULTIPLE CLIENTS -->
+<div class="section" style="background: var(--surface);">
+  <div class="container">
+    <h2 class="section-title">Scaling to Multiple Clients (SaaS Model)</h2>
+    <p class="section-subtitle">The architecture is designed to serve multiple businesses (plumber, doctor, lawyer, etc.) with minimal setup per client.</p>
+    
+    <div style="background: white; border: 1px solid var(--border); border-radius: 12px; padding: 32px; margin-top: 32px;">
+      <div style="font-size: 1.2rem; font-weight: 700; color: var(--heading); margin-bottom: 20px;">
+        🏢 How to Add a New Client (e.g., Doctor's Office)
+      </div>
+      
+      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 24px; margin-top: 24px;">
+        <div style="background: var(--surface); padding: 20px; border-radius: 8px; border-left: 4px solid var(--green);">
+          <div style="font-weight: 700; color: var(--heading); margin-bottom: 8px;">1️⃣ Google Sheets</div>
+          <div style="font-size: 0.9rem; color: var(--text); line-height: 1.6;">
+            Add 1 new row in the <strong>Clients tab</strong>:<br>
+            • client_id: <code>docteur_paris</code><br>
+            • name: Dr. Martin Cabinet<br>
+            • calendar_id: doctor's Google Calendar<br>
+            • alert_webhook: doctor's Slack/SMS URL<br>
+            <strong>⏱️ Time: 30 seconds</strong>
+          </div>
+        </div>
+
+        <div style="background: var(--surface); padding: 20px; border-radius: 8px; border-left: 4px solid var(--blue);">
+          <div style="font-weight: 700; color: var(--heading); margin-bottom: 8px;">2️⃣ VAPI Assistant</div>
+          <div style="font-size: 0.9rem; color: var(--text); line-height: 1.6;">
+            <strong>Duplicate</strong> the plumber assistant:<br>
+            • Update System Prompt (plumber → doctor)<br>
+            • Keep same Tools & n8n webhook URL<br>
+            • Set metadata: <code>{"client_id": "docteur_paris"}</code><br>
+            • Attach new phone number<br>
+            <strong>⏱️ Time: 10 minutes</strong>
+          </div>
+        </div>
+
+        <div style="background: var(--surface); padding: 20px; border-radius: 8px; border-left: 4px solid var(--purple);">
+          <div style="font-weight: 700; color: var(--heading); margin-bottom: 8px;">3️⃣ n8n Workflow</div>
+          <div style="font-size: 0.9rem; color: var(--text); line-height: 1.6;">
+            <strong>✅ NOTHING TO CHANGE!</strong><br>
+            The workflow automatically:<br>
+            • Reads client_id from metadata<br>
+            • Loads the correct client config<br>
+            • Routes to the right Calendar & alerts<br>
+            <strong>⏱️ Time: 0 minutes</strong>
+          </div>
+        </div>
+      </div>
+
+      <div style="margin-top: 32px; background: #ecfdf5; border: 1px solid #a7f3d0; border-radius: 8px; padding: 20px;">
+        <div style="font-weight: 700; color: #065f46; margin-bottom: 12px;">📊 Scaling Economics</div>
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px; font-size: 0.9rem; color: #064e3b;">
+          <div>
+            <strong>Per Client Setup:</strong><br>
+            ~15 minutes total
+          </div>
+          <div>
+            <strong>Cost per Client:</strong><br>
+            $1-2/month (phone number)
+          </div>
+          <div>
+            <strong>Shared Infrastructure:</strong><br>
+            1 n8n workflow for all clients
+          </div>
+          <div>
+            <strong>Marginal Cost:</strong><br>
+            Near zero (just usage)
+          </div>
+        </div>
+      </div>
+
+      <div style="margin-top: 24px; background: #eff6ff; border: 1px solid #bfdbfe; border-radius: 8px; padding: 20px;">
+        <div style="font-weight: 700; color: #1e40af; margin-bottom: 8px;">💡 Key Insight:</div>
+        <div style="font-size: 0.95rem; color: #1e3a8a; line-height: 1.7;">
+          <strong>1 VAPI Assistant = 1 Phone Number = 1 Client</strong><br>
+          Each client gets their own phone number and custom prompt, but they all share the same n8n automation infrastructure. This is the standard SaaS model: build once, sell many times.
+        </div>
+      </div>
+    </div>
+
+    <div style="margin-top: 32px;">
+      <div style="font-size: 1.1rem; font-weight: 700; color: var(--heading); margin-bottom: 16px;">
+        Example: Plumber vs. Doctor
+      </div>
+      <div style="overflow-x: auto;">
+        <table style="width: 100%; border-collapse: collapse; background: white; border: 1px solid var(--border); border-radius: 8px; overflow: hidden;">
+          <thead>
+            <tr style="background: var(--surface);">
+              <th style="padding: 12px; text-align: left; font-size: 0.85rem; color: var(--text); border-bottom: 1px solid var(--border);">Component</th>
+              <th style="padding: 12px; text-align: left; font-size: 0.85rem; color: var(--text); border-bottom: 1px solid var(--border);">Plumber</th>
+              <th style="padding: 12px; text-align: left; font-size: 0.85rem; color: var(--text); border-bottom: 1px solid var(--border);">Doctor</th>
+              <th style="padding: 12px; text-align: left; font-size: 0.85rem; color: var(--text); border-bottom: 1px solid var(--border);">Shared?</th>
+            </tr>
+          </thead>
+          <tbody style="font-size: 0.9rem;">
+            <tr>
+              <td style="padding: 12px; border-bottom: 1px solid var(--border);">Phone Number</td>
+              <td style="padding: 12px; border-bottom: 1px solid var(--border);">+33 1 XX XX XX XX</td>
+              <td style="padding: 12px; border-bottom: 1px solid var(--border);">+33 1 YY YY YY YY</td>
+              <td style="padding: 12px; border-bottom: 1px solid var(--border);">❌ Unique</td>
+            </tr>
+            <tr>
+              <td style="padding: 12px; border-bottom: 1px solid var(--border);">VAPI Assistant</td>
+              <td style="padding: 12px; border-bottom: 1px solid var(--border);">Plumber Assistant</td>
+              <td style="padding: 12px; border-bottom: 1px solid var(--border);">Doctor Assistant</td>
+              <td style="padding: 12px; border-bottom: 1px solid var(--border);">❌ Unique</td>
+            </tr>
+            <tr>
+              <td style="padding: 12px; border-bottom: 1px solid var(--border);">System Prompt</td>
+              <td style="padding: 12px; border-bottom: 1px solid var(--border);">"plumbing service"</td>
+              <td style="padding: 12px; border-bottom: 1px solid var(--border);">"medical office"</td>
+              <td style="padding: 12px; border-bottom: 1px solid var(--border);">❌ Unique</td>
+            </tr>
+            <tr>
+              <td style="padding: 12px; border-bottom: 1px solid var(--border);">Metadata</td>
+              <td style="padding: 12px; border-bottom: 1px solid var(--border);">plombier_paris</td>
+              <td style="padding: 12px; border-bottom: 1px solid var(--border);">docteur_paris</td>
+              <td style="padding: 12px; border-bottom: 1px solid var(--border);">❌ Unique</td>
+            </tr>
+            <tr>
+              <td style="padding: 12px; border-bottom: 1px solid var(--border);">Google Calendar</td>
+              <td style="padding: 12px; border-bottom: 1px solid var(--border);">plumber@cal.google.com</td>
+              <td style="padding: 12px; border-bottom: 1px solid var(--border);">doctor@cal.google.com</td>
+              <td style="padding: 12px; border-bottom: 1px solid var(--border);">❌ Unique</td>
+            </tr>
+            <tr>
+              <td style="padding: 12px; border-bottom: 1px solid var(--border);">Alert Webhook</td>
+              <td style="padding: 12px; border-bottom: 1px solid var(--border);">slack.com/plumber</td>
+              <td style="padding: 12px; border-bottom: 1px solid var(--border);">slack.com/doctor</td>
+              <td style="padding: 12px; border-bottom: 1px solid var(--border);">❌ Unique</td>
+            </tr>
+            <tr style="background: #f0fdf4;">
+              <td style="padding: 12px; font-weight: 700;">n8n Workflow</td>
+              <td style="padding: 12px;" colspan="2"><strong>SAME WORKFLOW</strong></td>
+              <td style="padding: 12px; color: var(--green); font-weight: 700;">✅ SHARED</td>
+            </tr>
+            <tr style="background: #f0fdf4;">
+              <td style="padding: 12px; font-weight: 700;">Tools (n8n URL)</td>
+              <td style="padding: 12px;" colspan="2"><strong>SAME URL</strong></td>
+              <td style="padding: 12px; color: var(--green); font-weight: 700;">✅ SHARED</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
 <!-- NEXT STEPS -->
 <div class="section">
   <div class="container">
