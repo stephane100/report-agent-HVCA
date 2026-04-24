@@ -1,0 +1,280 @@
+{
+  "name": "VAPI Plomberie — Actions Only",
+  "nodes": [
+
+    {
+      "id": "webhook",
+      "name": "Webhook VAPI",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1,
+      "position": [200, 400],
+      "parameters": {
+        "path": "vapi-actions",
+        "httpMethod": "POST",
+        "responseMode": "responseNode",
+        "options": { "rawBody": true }
+      }
+    },
+
+    {
+      "id": "auth_parse",
+      "name": "Auth + Parse Tool Call",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [420, 400],
+      "parameters": {
+        "functionCode": "// Auth + extraction du tool call VAPI\nconst secret = 'vapi_secret_abc123xyz';\nif (secret) {\n  const received = ($json.headers || {})['x-vapi-secret'] || '';\n  if (received !== secret) {\n    return [{ json: { _error: true, code: 401 } }];\n  }\n}\n\nconst body = $json.body || $json;\n\n// VAPI envoie le tool call dans message.toolCalls ou directement\nconst toolCall = body.message?.toolCalls?.[0] || body.toolCall || body;\nconst functionName = toolCall.function?.name || toolCall.name || body.function_name || '';\nconst args = toolCall.function?.arguments || toolCall.arguments || toolCall.input || body.function_args || {};\n\n// Parse args si string\nlet parsedArgs = args;\nif (typeof args === 'string') {\n  try { parsedArgs = JSON.parse(args); } catch(e) { parsedArgs = {}; }\n}\n\nconst call_id = body.call?.id || body.call_id || '';\nconst client_id = body.call?.metadata?.client_id || body.metadata?.client_id || 'default';\n\nreturn [{\n  json: {\n    _error: false,\n    call_id,\n    client_id,\n    function_name: functionName,\n    args: parsedArgs,\n    timestamp: new Date().toISOString()\n  }\n}];"
+      }
+    },
+
+    {
+      "id": "gate_auth",
+      "name": "Gate Auth",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [620, 400],
+      "parameters": {
+        "conditions": {
+          "boolean": [{ "value1": "={{ $json._error }}", "value2": true }]
+        }
+      }
+    },
+
+    {
+      "id": "respond_error",
+      "name": "Respond Error",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [620, 220],
+      "parameters": {
+        "responseData": "={{ JSON.stringify({ error: 'Unauthorized' }) }}",
+        "options": { "responseCode": 401 }
+      }
+    },
+
+    {
+      "id": "load_client",
+      "name": "Load Client",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 2,
+      "position": [840, 400],
+      "parameters": {
+        "operation": "read",
+        "documentId": "1aP1LgW9_M88hNMQ891SdqIiswTvtMc34HC_RfQP5fzw",
+        "sheetName": "Clients",
+        "options": { "range": "A:H" }
+      },
+      "credentials": { "googleSheetsOAuth2Api": "Google Sheets" }
+    },
+
+    {
+      "id": "match_client",
+      "name": "Match Client + Route",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [1060, 400],
+      "parameters": {
+        "functionCode": "// Trouver le client et préparer le routing\nconst incoming = $node['Gate Auth'].json;\nconst allClients = $node['Load Client'].json;\nconst rows = Array.isArray(allClients) ? allClients : [allClients];\nconst client = rows.find(r => r.id === incoming.client_id && String(r.active).toLowerCase() === 'true') || {\n  id: incoming.client_id,\n  name: 'Service Plomberie',\n  calendar_id: null,\n  alert_webhook: null,\n  zone: 'Paris'\n};\n\nreturn [{\n  json: {\n    call_id: incoming.call_id,\n    client,\n    function_name: incoming.function_name,\n    args: incoming.args,\n    timestamp: incoming.timestamp\n  }\n}];"
+      }
+    },
+
+    {
+      "id": "router",
+      "name": "Router",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 1,
+      "position": [1280, 400],
+      "parameters": {
+        "dataPropertyName": "function_name",
+        "rules": {
+          "rules": [
+            { "value2": "urgence_alert", "output": 0 },
+            { "value2": "create_booking", "output": 1 }
+          ]
+        },
+        "fallbackOutput": 2
+      }
+    },
+
+    {
+      "id": "urgent_notify",
+      "name": "Alert Webhook",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 3,
+      "position": [1500, 200],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.client.alert_webhook || 'https://hooks.slack.com/YOUR_HOOK' }}",
+        "sendBody": true,
+        "bodyContentType": "json",
+        "jsonBody": "={\n  \"text\": \"🚨 URGENCE PLOMBERIE\\nClient: {{ $json.client.name }}\\nProblème: {{ $json.args.probleme || '?' }}\\nAdresse: {{ $json.args.adresse || '?' }}\\nTél: {{ $json.args.telephone || '?' }}\\nNom: {{ $json.args.nom || '?' }}\"\n}"
+      }
+    },
+
+    {
+      "id": "urgent_log",
+      "name": "Log Urgence",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 2,
+      "position": [1720, 200],
+      "parameters": {
+        "operation": "append",
+        "documentId": "1aP1LgW9_M88hNMQ891SdqIiswTvtMc34HC_RfQP5fzw",
+        "sheetName": "Urgences",
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "date": "={{ new Date().toISOString() }}",
+            "call_id": "={{ $json.call_id }}",
+            "client": "={{ $json.client.name }}",
+            "nom": "={{ $json.args.nom || '' }}",
+            "telephone": "={{ $json.args.telephone || '' }}",
+            "adresse": "={{ $json.args.adresse || '' }}",
+            "probleme": "={{ $json.args.probleme || '' }}"
+          }
+        }
+      },
+      "credentials": { "googleSheetsOAuth2Api": "Google Sheets" }
+    },
+
+    {
+      "id": "respond_urgence",
+      "name": "Respond Urgence OK",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [1940, 200],
+      "parameters": {
+        "responseData": "={{ JSON.stringify({ result: 'Alerte urgence envoyée. Le plombier a été prévenu.' }) }}",
+        "options": { "responseCode": 200 }
+      }
+    },
+
+    {
+      "id": "create_event",
+      "name": "Create Calendar Event",
+      "type": "n8n-nodes-base.googleCalendar",
+      "typeVersion": 1,
+      "position": [1500, 400],
+      "parameters": {
+        "operation": "create",
+        "calendarId": "={{ $json.client.calendar_id }}",
+        "start": "={{ (() => { const d = new Date(); d.setDate(d.getDate()+1); d.setHours(9,0,0,0); return d.toISOString(); })() }}",
+        "end": "={{ (() => { const d = new Date(); d.setDate(d.getDate()+1); d.setHours(10,0,0,0); return d.toISOString(); })() }}",
+        "additionalFields": {
+          "summary": "={{ 'Intervention - ' + ($json.args.nom || 'Client') }}",
+          "description": "={{ 'Problème: ' + ($json.args.probleme || '') + '\\nTél: ' + ($json.args.telephone || '') + '\\nAdresse: ' + ($json.args.adresse || '') }}",
+          "location": "={{ $json.args.adresse || '' }}"
+        }
+      },
+      "credentials": { "googleCalendarOAuth2Api": "Google Calendar" }
+    },
+
+    {
+      "id": "log_booking",
+      "name": "Log Booking",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 2,
+      "position": [1720, 400],
+      "parameters": {
+        "operation": "append",
+        "documentId": "1aP1LgW9_M88hNMQ891SdqIiswTvtMc34HC_RfQP5fzw",
+        "sheetName": "Bookings",
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "date": "={{ new Date().toISOString() }}",
+            "call_id": "={{ $json.call_id }}",
+            "client": "={{ $json.client.name }}",
+            "nom": "={{ $json.args.nom || '' }}",
+            "telephone": "={{ $json.args.telephone || '' }}",
+            "adresse": "={{ $json.args.adresse || '' }}",
+            "probleme": "={{ $json.args.probleme || '' }}",
+            "rdv": "Demain 9h"
+          }
+        }
+      },
+      "credentials": { "googleSheetsOAuth2Api": "Google Sheets" }
+    },
+
+    {
+      "id": "respond_booking",
+      "name": "Respond Booking OK",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [1940, 400],
+      "parameters": {
+        "responseData": "={{ JSON.stringify({ result: 'Rendez-vous créé pour demain matin 9h. Le plombier passera.' }) }}",
+        "options": { "responseCode": 200 }
+      }
+    },
+
+    {
+      "id": "respond_unknown",
+      "name": "Respond Unknown",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [1500, 600],
+      "parameters": {
+        "responseData": "={{ JSON.stringify({ result: 'Action non reconnue.' }) }}",
+        "options": { "responseCode": 200 }
+      }
+    }
+
+  ],
+
+  "connections": {
+    "Webhook VAPI": {
+      "main": [[{ "node": "Auth + Parse Tool Call", "type": "main", "index": 0 }]]
+    },
+    "Auth + Parse Tool Call": {
+      "main": [[{ "node": "Gate Auth", "type": "main", "index": 0 }]]
+    },
+    "Gate Auth": {
+      "main": [
+        [{ "node": "Respond Error", "type": "main", "index": 0 }],
+        [{ "node": "Load Client", "type": "main", "index": 0 }]
+      ]
+    },
+    "Load Client": {
+      "main": [[{ "node": "Match Client + Route", "type": "main", "index": 0 }]]
+    },
+    "Match Client + Route": {
+      "main": [[{ "node": "Router", "type": "main", "index": 0 }]]
+    },
+    "Router": {
+      "main": [
+        [{ "node": "Alert Webhook", "type": "main", "index": 0 }],
+        [{ "node": "Create Calendar Event", "type": "main", "index": 0 }],
+        [{ "node": "Respond Unknown", "type": "main", "index": 0 }]
+      ]
+    },
+    "Alert Webhook": {
+      "main": [[{ "node": "Log Urgence", "type": "main", "index": 0 }]]
+    },
+    "Log Urgence": {
+      "main": [[{ "node": "Respond Urgence OK", "type": "main", "index": 0 }]]
+    },
+    "Create Calendar Event": {
+      "main": [[{ "node": "Log Booking", "type": "main", "index": 0 }]]
+    },
+    "Log Booking": {
+      "main": [[{ "node": "Respond Booking OK", "type": "main", "index": 0 }]]
+    }
+  },
+
+  "settings": {
+    "executionOrder": "v1"
+  },
+
+  "_meta": {
+    "version": "3.0-actions-only",
+    "architecture": "VAPI (LLM intégré + conversation) → n8n (actions seulement via tool calls)",
+    "google_sheets_setup": [
+      "Onglet 'Clients' — colonnes: id | name | calendar_id | alert_phone | alert_webhook | zone | horaires | active",
+      "Onglet 'Urgences' — colonnes: date | call_id | client | nom | telephone | adresse | probleme",
+      "Onglet 'Bookings' — colonnes: date | call_id | client | nom | telephone | adresse | probleme | rdv"
+    ],
+    "env_vars": ["VAPI_WEBHOOK_SECRET", "GOOGLE_SHEET_ID"],
+    "credentials": ["Google Sheets (OAuth2)", "Google Calendar (OAuth2)"]
+  }
+}

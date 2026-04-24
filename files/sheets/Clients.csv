@@ -1,0 +1,2 @@
+id,name,calendar_id,alert_phone,alert_webhook,zone,horaires,active
+plombier_paris,Plomberie Paris 15,ton_calendar_id@gmail.com,+33600000000,https://hooks.slack.com/TON_HOOK,Paris 15,8h-20h,true
